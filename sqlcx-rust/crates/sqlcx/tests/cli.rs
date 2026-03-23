@@ -65,6 +65,27 @@ fn cli_init_refuses_if_config_exists() {
 }
 
 #[test]
+fn cli_init_preserves_existing_sql_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let sql_dir = dir.path().join("sql/queries");
+    std::fs::create_dir_all(&sql_dir).unwrap();
+    std::fs::write(sql_dir.join("users.sql"), "-- my custom queries").unwrap();
+
+    let output = sqlcx_bin()
+        .arg("init")
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    // Config should be created
+    assert!(dir.path().join("sqlcx.toml").exists());
+    // Existing file should NOT be overwritten
+    let content = std::fs::read_to_string(sql_dir.join("users.sql")).unwrap();
+    assert_eq!(content, "-- my custom queries");
+}
+
+#[test]
 fn cli_generate_with_fixtures() {
     let dir = tempfile::tempdir().unwrap();
     let sql_dir = dir.path().join("sql");

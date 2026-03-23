@@ -47,6 +47,15 @@ fn run(cli: Cli) -> sqlcx_core::error::Result<()> {
     }
 }
 
+fn write_if_absent(path: &Path, content: &str) -> sqlcx_core::error::Result<()> {
+    if !path.exists() {
+        std::fs::write(path, content)?;
+    } else {
+        eprintln!("Skipping {} (already exists)", path.display());
+    }
+    Ok(())
+}
+
 fn run_init() -> sqlcx_core::error::Result<()> {
     let cwd = std::env::current_dir()?;
 
@@ -61,9 +70,10 @@ fn run_init() -> sqlcx_core::error::Result<()> {
     let queries_dir = sql_dir.join("queries");
     std::fs::create_dir_all(&queries_dir)?;
 
-    std::fs::write(
-        &config_path,
-        r#"sql    = "./sql"
+    let schema_path = sql_dir.join("schema.sql");
+    let queries_path = queries_dir.join("users.sql");
+
+    write_if_absent(&config_path, r#"sql    = "./sql"
 parser = "postgres"
 
 [[targets]]
@@ -71,23 +81,17 @@ language = "typescript"
 out      = "./src/db"
 schema   = "typebox"
 driver   = "bun-sql"
-"#,
-    )?;
+"#)?;
 
-    std::fs::write(
-        sql_dir.join("schema.sql"),
-        r#"CREATE TABLE users (
+    write_if_absent(&schema_path, r#"CREATE TABLE users (
   id         SERIAL      PRIMARY KEY,
   name       TEXT        NOT NULL,
   email      TEXT        NOT NULL UNIQUE,
   created_at TIMESTAMP   NOT NULL DEFAULT NOW()
 );
-"#,
-    )?;
+"#)?;
 
-    std::fs::write(
-        queries_dir.join("users.sql"),
-        r#"-- name: GetUser :one
+    write_if_absent(&queries_path, r#"-- name: GetUser :one
 SELECT * FROM users WHERE id = $1;
 
 -- name: ListUsers :many
@@ -95,8 +99,7 @@ SELECT id, name, email FROM users ORDER BY created_at DESC;
 
 -- name: CreateUser :exec
 INSERT INTO users (name, email) VALUES ($1, $2);
-"#,
-    )?;
+"#)?;
 
     eprintln!("Created sqlcx.toml");
     eprintln!("Created sql/schema.sql");
